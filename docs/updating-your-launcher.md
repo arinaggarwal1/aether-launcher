@@ -46,7 +46,7 @@ This check is manual and only contacts GitHub when you select the row.
 On your Mac, open Terminal and run:
 
 ```sh
-cd "/Users/arinaggarwal/Documents/Software Dev/refract-launcher"
+cd "/Users/arinaggarwal/Documents/Software Dev/Aether Launcher"
 adb connect TV_IP:5555
 adb devices
 ./build.sh

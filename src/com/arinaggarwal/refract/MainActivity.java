@@ -3976,13 +3976,13 @@ public class MainActivity extends Activity {
         View mem = ccTile(grid, 0, y3, w, cap, "memory", "Memory", this::memoryState, false, null, v -> cleanMemory());
         addMemoryBar(mem);
         cells.add(mem);
-        // Round shortcuts: Inputs, Do Not Disturb, Settings, Refresh.
+        // Round shortcuts: Inputs, Do Not Disturb, Settings, Device Info.
         int y4 = y3 + cap + gap;
-        String[] g = {"input", "moon", "gear", "refresh"};
-        String[] names = {"Inputs", "Do Not Disturb", "Settings", "Refresh"};
+        String[] g = {"input", "moon", "gear", "info"};
+        String[] names = {"Inputs", "Do Not Disturb", "Settings", "Device info"};
         for (int i = 0; i < g.length; i++) {
             String name = g[i];
-            View r = ccTile(grid, i * (small + gap), y4, small, small, overlayOnly && name.equals("refresh") ? "close" : name, null, null, false,
+            View r = ccTile(grid, i * (small + gap), y4, small, small, name, null, null, false,
                     name.equals("moon") ? () -> dndState().equals("On") : null, v -> {
                 switch (name) {
                     case "moon": toggleDnd(); return;
@@ -3993,15 +3993,13 @@ public class MainActivity extends Activity {
                     case "gear":
                         openRefractSettings();
                         break;
-                    default:
-                        if (overlayOnly) { finish(); return; }
-                        refreshAll();
-                        break;
+                    case "info":
+                        showDeviceInfo();
+                        return;
                 }
                 closeProfilePicker();
             });
-            r.setContentDescription(overlayOnly && name.equals("refresh") ? "Close" : names[i]);
-            if (name.equals("refresh")) refreshButton = (ImageView) ((ViewGroup) r).getChildAt(0);
+            r.setContentDescription(names[i]);
             cells.add(r);
         }
         int h = y4 + small;
@@ -4022,6 +4020,53 @@ public class MainActivity extends Activity {
         layer.animate().alpha(1f).setDuration(200).start();
         panel.animate().translationY(0).scaleX(1f).scaleY(1f).setDuration(280).setInterpolator(EASE).start();
         cells.get(0).requestFocus();
+    }
+
+    /** Show information available locally without requesting additional permissions. */
+    void showDeviceInfo() {
+        StringBuilder info = new StringBuilder();
+        info.append("Device: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL);
+        info.append("\nAndroid: ").append(Build.VERSION.RELEASE)
+                .append(" (API ").append(Build.VERSION.SDK_INT).append(")");
+        info.append("\nSystem build: ").append(Build.DISPLAY);
+        info.append("\nDisplay: ").append(screenW).append(" x ").append(screenH);
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                    getSystemService(Context.CONNECTIVITY_SERVICE);
+            android.net.Network network = cm == null ? null : cm.getActiveNetwork();
+            android.net.NetworkCapabilities caps = network == null ? null : cm.getNetworkCapabilities(network);
+            String connection = caps == null ? "Not connected"
+                    : caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) ? "Ethernet"
+                    : caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ? "Wi-Fi" : "Connected";
+            info.append("\n\nNetwork: ").append(connection);
+            android.net.LinkProperties links = network == null ? null : cm.getLinkProperties(network);
+            boolean found = false;
+            if (links != null) for (android.net.LinkAddress address : links.getLinkAddresses()) {
+                java.net.InetAddress ip = address.getAddress();
+                if (ip.isLoopbackAddress() || ip.isLinkLocalAddress()) continue;
+                info.append(ip instanceof java.net.Inet4Address ? "\nIP address: " : "\nIPv6: ")
+                        .append(ip.getHostAddress());
+                found = true;
+            }
+            if (!found) info.append("\nIP address: Unavailable");
+        } catch (SecurityException e) {
+            info.append("\n\nNetwork information unavailable");
+        }
+        android.os.StatFs storage = new android.os.StatFs(android.os.Environment.getDataDirectory().getPath());
+        info.append("\n\nStorage available: ")
+                .append(android.text.format.Formatter.formatFileSize(this, storage.getAvailableBytes()))
+                .append(" of ").append(android.text.format.Formatter.formatFileSize(this, storage.getTotalBytes()));
+        android.app.ActivityManager manager = (android.app.ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+        if (manager != null) {
+            android.app.ActivityManager.MemoryInfo memory = new android.app.ActivityManager.MemoryInfo();
+            manager.getMemoryInfo(memory);
+            info.append("\nMemory available: ")
+                    .append(android.text.format.Formatter.formatFileSize(this, memory.availMem))
+                    .append(" of ").append(android.text.format.Formatter.formatFileSize(this, memory.totalMem));
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Device Info").setMessage(info.toString())
+                .setPositiveButton("Close", (dialog, which) -> { }).show();
     }
 
     interface Status {
